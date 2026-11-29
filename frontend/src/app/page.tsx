@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Countdown from "@/components/Countdown";
+import LiveStreamBanner from "@/components/LiveStreamBanner";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -125,6 +126,8 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      <LiveStreamBanner />
 
       {/* HEALTH OVERVIEW */}
       <section className="pt-32 pb-24 bg-milk">

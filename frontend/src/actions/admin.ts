@@ -1,9 +1,18 @@
 'use server'
 
+import { randomUUID } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { getResend } from '@/lib/resend'
 import { buildSender, parseCustomRecipients, plainToHtml, summitEmailShell } from '@/lib/email-templates'
-import { getSupabaseAdmin, getEmailAttachmentsBucketName } from '@/lib/supabase-admin'
+import {
+  getSupabaseAdmin,
+  getEmailAttachmentsBucketName,
+  ensurePublicBucket,
+  SPEAKER_PHOTOS_BUCKET,
+  SPEAKER_PHOTO_MAX_BYTES,
+  SPEAKER_PHOTO_MIME_TYPES,
+} from '@/lib/supabase-admin'
+import { LIVE_STREAM_KEYS, sanitizeStreamUrl, type LiveStreamSettings } from '@/lib/live-stream'
 import { revalidatePath } from 'next/cache'
 
 export async function updateRegistrationStatus(id: string, status: string) {
@@ -43,9 +52,43 @@ export type SpeakerInput = {
   country?: string | null
   biography?: string | null
   photoUrl?: string | null
+  photoFile?: File | null
   category?: string | null
   published?: boolean
   order?: number
+}
+
+async function uploadSpeakerPhoto(file: File): Promise<string> {
+  if (!SPEAKER_PHOTO_MIME_TYPES.includes(file.type)) {
+    throw new Error('Choose a JPG, PNG, WEBP or GIF image.')
+  }
+  if (file.size > SPEAKER_PHOTO_MAX_BYTES) {
+    throw new Error('Speaker photos must be 5 MB or smaller.')
+  }
+
+  const supabase = getSupabaseAdmin()
+  if (!supabase) {
+    throw new Error('Photo uploads are not configured. Paste a photo URL instead.')
+  }
+  if (!(await ensurePublicBucket(supabase, SPEAKER_PHOTOS_BUCKET))) {
+    throw new Error('Photo storage is unavailable. Paste a photo URL instead.')
+  }
+
+  const extension = file.type === 'image/jpeg' ? 'jpg' : file.type.split('/')[1]
+  const path = `${randomUUID()}.${extension}`
+  const { error } = await supabase.storage
+    .from(SPEAKER_PHOTOS_BUCKET)
+    .upload(path, Buffer.from(await file.arrayBuffer()), { contentType: file.type, upsert: false })
+  if (error) {
+    console.error('Speaker photo upload failed:', error)
+    throw new Error('Photo upload failed. Please try again.')
+  }
+  return supabase.storage.from(SPEAKER_PHOTOS_BUCKET).getPublicUrl(path).data.publicUrl
+}
+
+async function withSpeakerPhoto(data: SpeakerInput) {
+  if (!data.photoFile || data.photoFile.size === 0) return data
+  return { ...data, photoUrl: await uploadSpeakerPhoto(data.photoFile) }
 }
 
 function toSpeakerData(data: SpeakerInput) {
@@ -64,23 +107,55 @@ function toSpeakerData(data: SpeakerInput) {
 
 export async function createSpeaker(data: SpeakerInput) {
   try {
-    await prisma.speaker.create({ data: toSpeakerData(data) })
+    const withPhoto = await withSpeakerPhoto(data)
+    await prisma.speaker.create({ data: toSpeakerData(withPhoto) })
     revalidatePath('/admin/speakers')
+    revalidatePath('/speakers')
+    revalidatePath('/')
     return { success: true }
   } catch (error) {
     console.error('Error creating speaker:', error)
-    return { success: false, error: 'Failed to create speaker' }
+    return { success: false, error: error instanceof Error ? error.message : 'Failed to create speaker' }
   }
 }
 
 export async function updateSpeaker(id: string, data: SpeakerInput) {
   try {
-    await prisma.speaker.update({ where: { id }, data: toSpeakerData(data) })
+    const withPhoto = await withSpeakerPhoto(data)
+    await prisma.speaker.update({ where: { id }, data: toSpeakerData(withPhoto) })
     revalidatePath('/admin/speakers')
+    revalidatePath('/speakers')
+    revalidatePath('/')
     return { success: true }
   } catch (error) {
     console.error('Error updating speaker:', error)
-    return { success: false, error: 'Failed to update speaker' }
+    return { success: false, error: error instanceof Error ? error.message : 'Failed to update speaker' }
+  }
+}
+
+export async function updateLiveStreamSettings(data: LiveStreamSettings) {
+  try {
+    const url = sanitizeStreamUrl(data.url)
+    if (data.url.trim() && !url) {
+      return { success: false, error: 'Enter a valid http(s) video URL.' }
+    }
+    const values = {
+      [LIVE_STREAM_KEYS.url]: url,
+      [LIVE_STREAM_KEYS.title]: data.title.trim() || 'Watch the summit live',
+      [LIVE_STREAM_KEYS.label]: data.label.trim() || 'Watch live',
+      [LIVE_STREAM_KEYS.enabled]: data.enabled && Boolean(url) ? 'true' : 'false',
+    }
+    await Promise.all(
+      Object.entries(values).map(([key, value]) =>
+        prisma.siteSettings.upsert({ where: { key }, create: { key, value }, update: { value } })
+      )
+    )
+    revalidatePath('/admin/live')
+    revalidatePath('/')
+    return { success: true }
+  } catch (error) {
+    console.error('Error updating live stream settings:', error)
+    return { success: false, error: 'Failed to save live stream settings' }
   }
 }
 
@@ -88,6 +163,8 @@ export async function deleteSpeaker(id: string) {
   try {
     await prisma.speaker.delete({ where: { id } })
     revalidatePath('/admin/speakers')
+    revalidatePath('/speakers')
+    revalidatePath('/')
     return { success: true }
   } catch (error) {
     console.error('Error deleting speaker:', error)
