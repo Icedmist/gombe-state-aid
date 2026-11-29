@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createSpeaker, deleteSpeaker, updateSpeaker, type SpeakerInput } from '@/actions/admin'
 
@@ -20,7 +20,9 @@ function SpeakerForm({
   onCancel?: () => void
 }) {
   const router = useRouter()
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [data, setData] = useState<SpeakerInput>(initial)
+  const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -31,12 +33,16 @@ function SpeakerForm({
     e.preventDefault()
     setSaving(true)
     setError('')
-    const result = await onSubmit(data)
+    const result = await onSubmit({ ...data, photoFile })
     setSaving(false)
     if (result.success) {
       router.refresh()
       if (onCancel) onCancel()
-      else setData(EMPTY)
+      else {
+        setData(EMPTY)
+        setPhotoFile(null)
+        if (fileInputRef.current) fileInputRef.current.value = ''
+      }
     } else {
       setError(result.error || 'Something went wrong')
     }
@@ -67,8 +73,20 @@ function SpeakerForm({
           <label className="block text-xs font-bold text-gray-600 mb-1">Category</label>
           <input value={data.category || ''} onChange={(e) => set('category', e.target.value)} placeholder="Keynote, Panelist..." className={input} />
         </div>
-        <div>
-          <label className="block text-xs font-bold text-gray-600 mb-1">Photo URL</label>
+        <div className="md:col-span-2">
+          <label className="block text-xs font-bold text-gray-600 mb-1">Upload photo</label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
+            className="w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-900 file:px-4 file:py-2 file:text-xs file:font-bold file:uppercase file:tracking-widest file:text-white"
+          />
+          <p className="text-[11px] text-gray-500 mt-1">JPG, PNG, WEBP or GIF · max 5 MB. Uploading replaces the photo URL below.</p>
+          {photoFile && <p className="text-[11px] font-semibold text-emerald-700 mt-1">Selected: {photoFile.name}</p>}
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-xs font-bold text-gray-600 mb-1">Or paste a photo URL</label>
           <input value={data.photoUrl || ''} onChange={(e) => set('photoUrl', e.target.value)} className={input} />
         </div>
         <div>
@@ -134,9 +152,14 @@ export default function SpeakerManager({ initialSpeakers }: { initialSpeakers: S
             {initialSpeakers.map((s) => (
               <div key={s.id} className="border border-gray-100 rounded-xl p-4">
                 <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="font-bold text-gray-900">{s.name}</div>
-                    <div className="text-xs text-gray-500">{s.title || ''}{s.organization ? ` • ${s.organization}` : ''}</div>
+                  <div className="flex items-center gap-3 min-w-0">
+                    {s.photoUrl && (
+                      <img src={s.photoUrl} alt="" className="w-12 h-12 rounded-lg object-cover bg-gray-100 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-bold text-gray-900 truncate">{s.name}</div>
+                      <div className="text-xs text-gray-500 truncate">{s.title || ''}{s.organization ? ` • ${s.organization}` : ''}</div>
+                    </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className={`px-2 py-1 rounded text-xs font-semibold ${s.published ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>
