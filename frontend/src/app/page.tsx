@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Countdown from "@/components/Countdown";
 import LiveStreamBanner from "@/components/LiveStreamBanner";
+import { EVENT_ONE_LINER } from "@/lib/event";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -66,7 +67,7 @@ export default async function Home() {
           </p>
           
           <p className="text-2xl md:text-3xl font-medium text-white mb-6 leading-snug max-w-4xl mx-auto drop-shadow-[0_8px_30px_rgb(0,0,0,0.06)]">
-            &ldquo;Stronger Partnerships for a Healthier, HIV &amp; TB Free Gombe State&rdquo;
+            {EVENT_ONE_LINER}
           </p>
 
           <p className="text-lg md:text-xl text-emerald-200/90 font-light mb-12 max-w-2xl mx-auto border-t border-emerald-800/50 pt-6">
@@ -207,8 +208,7 @@ export default async function Home() {
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl text-center">
           <span className="text-emerald-400 font-bold tracking-widest text-sm uppercase mb-6 block">Summit Theme</span>
           <h2 className="text-4xl md:text-5xl font-black tracking-tight leading-tight mb-8">
-            &ldquo;Stronger Partnerships for a Healthier,
-            <br className="hidden md:block" /> HIV &amp; TB Free Gombe State&rdquo;
+            {EVENT_ONE_LINER}
           </h2>
           <p className="text-xl text-emerald-200/90 font-light max-w-3xl mx-auto">
             Integrate, fund, sustain and own the TB-HIV response — one plan,
