@@ -1,6 +1,6 @@
 export const EVENT_NAME = 'Gombe State 2026'
 export const EVENT_SUBTITLE = 'HIV-TB Summit'
-export const EVENT_ONE_LINER = `${EVENT_NAME} ${EVENT_SUBTITLE}`
+export const EVENT_ONE_LINER = 'Sustaining the HIV–TB Response Beyond Donor Funding: State Ownership, Integrated Services and Accountable Partnerships.'
 export const EVENT_DATE = '1 December 2026'
 export const EVENT_WEBSITE = 'gombestateaidsummit.ng'
 export const EVENT_VENUE = 'Medical College Auditorium, Federal Teaching Hospital, Gombe'
